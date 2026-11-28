@@ -197,6 +197,13 @@ class FreeInkDisplay {
   // can skip overlap scaffolding (e.g. whole-plane grayscale buffers) when
   // there is nothing to overlap.
   bool supportsAsyncRefresh() const;
+  // True when the driver can defer and redraw-safe storage is available or
+  // can be allocated in PSRAM. Allocation can still fail at submission.
+#if defined(EINK_DISPLAY_SINGLE_BUFFER_MODE) && !FREEINK_FB_PSRAM
+  constexpr bool supportsAsyncShadowRefresh() const { return false; }
+#else
+  bool supportsAsyncShadowRefresh() const;
+#endif
   // True when the selected driver can use an ordinary deferred B/W refresh as
   // the base for a following grayscale pass.
   bool supportsAsyncGrayscaleBase() const;
