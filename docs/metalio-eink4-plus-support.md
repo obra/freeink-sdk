@@ -49,6 +49,12 @@ native panel with `swapXY` and `flipY` (the vendor's `x = rawY, y = 683 - rawX`)
 The cover-glass keys report as touch points at rawY about 1600: HOME at x 100,
 PREV at x 200 (BTN_UP) and NEXT at x 300 (BTN_DOWN), each within 30 counts.
 
+The expander keys (volume, power) are mirrored by a small SDK task that polls
+the TCA9555 every 50 ms, so `update()` never reads I2C on the UI loop — single
+expander reads episodically stall tens of milliseconds on this board, which
+swallowed fast taps when they ran on the loop. When the poller task cannot
+start, `update()` falls back to direct reads.
+
 ## Not yet supported
 
 Audio (external Bluetooth audio chip on UART 38/39 with I2S 42-45), the

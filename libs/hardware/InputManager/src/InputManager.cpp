@@ -119,6 +119,16 @@ void InputManager::begin() {
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   if (BoardConfig::isMetalioEInk4Plus()) freeink::metalio_plus::ensureBooted(METALIO_BOOT_WAIT_MS);
 #endif
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  if (BoardConfig::isMetalioEInk4Plus()) {
+    // The poller keeps update() off the expander bus (see _polledPlusInputs).
+    // When task creation fails, the direct read in getDigitalState() remains.
+    TaskHandle_t plusKeyPoller = nullptr;
+    if (xTaskCreate(plusKeyPollTask, "fi_plus_keys", 2048, this, 2, &plusKeyPoller) == pdPASS) {
+      _plusKeyPollerRunning = true;
+    }
+  }
+#endif
   if (hasToggleSwitch()) {
     pinMode(BoardConfig::ACTIVE.input.toggleSwitch, INPUT_PULLUP);
     toggleSwitchOn = toggleSwitchRaw = digitalRead(BoardConfig::ACTIVE.input.toggleSwitch) == LOW;
@@ -323,6 +333,25 @@ void InputManager::beginAsync(const uint8_t taskPriority, const uint32_t pollMs,
 
 void InputManager::asyncTaskTrampoline(void* self) { static_cast<InputManager*>(self)->asyncPoll(); }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+void InputManager::plusKeyPollTask(void* arg) {
+  auto* self = static_cast<InputManager*>(arg);
+  for (;;) {
+    self->pollPlusExpanderKeys();
+    vTaskDelay(pdMS_TO_TICKS(PLUS_KEY_POLL_MS));
+  }
+}
+
+// Samples the expander inputs on the poller task. metalio_plus::readInputs()
+// keeps its own 20 ms sample cache and failure hold, so transient read
+// failures hold the last keys briefly instead of dropping a held button.
+void InputManager::pollPlusExpanderKeys() {
+  if (BoardConfig::isMetalioEInk4Plus()) {
+    _polledPlusInputs.store(freeink::metalio_plus::readInputs());
+  }
+}
+#endif
+
 void InputManager::asyncPoll() {
   static const uint8_t kButtons[] = {BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_POWER};
   for (;;) {
@@ -430,7 +459,8 @@ uint8_t InputManager::getDigitalState() const {
   if (BoardConfig::isMetalioEInk4Plus()) {
     // Expander keys are active-low: volume +/- page, P1.7 is the power key.
     namespace mp = freeink::metalio_plus;
-    const uint16_t pins = mp::readInputs();
+    // The poller task mirrors the inputs; read the bus only without a poller.
+    const uint16_t pins = _plusKeyPollerRunning.load() ? _polledPlusInputs.load() : mp::readInputs();
     if (!(pins & (1u << mp::PIN_VOLUME_UP))) state |= (1 << BTN_UP);
     if (!(pins & (1u << mp::PIN_VOLUME_DOWN))) state |= (1 << BTN_DOWN);
     if (!(pins & (1u << mp::PIN_POWER_KEY))) state |= (1 << BTN_POWER);

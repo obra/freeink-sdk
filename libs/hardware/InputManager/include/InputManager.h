@@ -15,6 +15,7 @@
 #include <freertos/task.h>
 
 #include <cstdint>
+#include <atomic>
 
 class InputManager {
  public:
@@ -349,6 +350,18 @@ class InputManager {
   uint32_t _asyncPollMs = 15;
   static void asyncTaskTrampoline(void* self);
   void asyncPoll();
+
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // The Plus's expander inputs (raw active-low levels), mirrored every
+  // PLUS_KEY_POLL_MS by a small poller task so update() never reads I2C on the
+  // UI loop: single expander reads episodically stall tens of milliseconds on
+  // this board, which swallowed fast taps while they ran on the loop.
+  std::atomic<uint16_t> _polledPlusInputs{0xFFFF};
+  std::atomic<bool> _plusKeyPollerRunning{false};
+  static constexpr uint32_t PLUS_KEY_POLL_MS = 50;
+  static void plusKeyPollTask(void* self);
+  void pollPlusExpanderKeys();
+#endif
 
   int getButtonFromADC(int adcValue, const int ranges[], int numButtons);
   bool isDigitalPressed(int8_t pin) const;

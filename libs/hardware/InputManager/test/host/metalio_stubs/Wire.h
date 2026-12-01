@@ -14,6 +14,7 @@ struct WireStub {
   unsigned long expanderReadyAt=0;  // expander NACKs until millis() reaches this
   bool started=false;
   int ends=0;
+  int expanderReads=0;  // requestFrom()s served from the expander registers
   bool begin(int,int,uint32_t) { started=true; return true; }
   bool end() { started=false; ++ends; return true; }
   bool expanderDown() const;
@@ -22,7 +23,7 @@ struct WireStub {
   void write(uint8_t v) { tx.push_back(v); }
   void write(const uint8_t* v,size_t n) { tx.insert(tx.end(),v,v+n); }
   int endTransmission(bool=true) {
-    if ((address==0x20 && expanderDown()) || (address==0x15 && failTouch)) return 1;
+    if ((address==0x20 && expanderDown()) || ((address==0x15 || address==0x38) && failTouch)) return 1;
     if (!tx.empty()) reg=tx[0];
     if (address==0x20 && tx.size()>1) {
       writes.push_back(tx);
@@ -32,7 +33,10 @@ struct WireStub {
   }
   int requestFrom(uint8_t a,uint8_t n,uint8_t) {
     rx.clear(); offset=0;
-    if(a==0x20 && !expanderDown()) for(unsigned i=0;i<n;++i) rx.push_back(expander.at(reg+i));
+    if(a==0x20 && !expanderDown()) {
+      ++expanderReads;
+      for(unsigned i=0;i<n;++i) rx.push_back(expander.at(reg+i));
+    }
     if(a==0x15 && !failTouch && reg==2) rx.assign(touch.begin(),touch.end());
     return rx.size();
   }
