@@ -264,8 +264,12 @@
 #ifndef FREEINK_TOUCH_GSLX680  // EEGO A4
 #define FREEINK_TOUCH_GSLX680 (FREEINK_CAP_TOUCH && (FREEINK_TOUCH_ALL_DRIVERS || FREEINK_DEVICE_EEGO_A4))
 #endif
-#ifndef FREEINK_TOUCH_CST816S  // Metalio E-Ink 4
-#define FREEINK_TOUCH_CST816S (FREEINK_CAP_TOUCH && (FREEINK_TOUCH_ALL_DRIVERS || FREEINK_DEVICE_METALIO_EINK4))
+// The Plus's FT6336U also answers with the CST816S 0x02 point frame; its
+// buffered touch capture (beginBufferedTouch) decodes on this poll path, so the
+// Plus enables it too. The Plus's main-loop polling fallback stays on pollFt6336u.
+#ifndef FREEINK_TOUCH_CST816S  // Metalio E-Ink 4 (and the Plus's buffered capture)
+#define FREEINK_TOUCH_CST816S \
+  (FREEINK_CAP_TOUCH && (FREEINK_TOUCH_ALL_DRIVERS || FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_METALIO_EINK4_PLUS))
 #endif
 #ifndef FREEINK_TOUCH_TMA525C  // Onyx Picco
 #define FREEINK_TOUCH_TMA525C (FREEINK_CAP_TOUCH && (FREEINK_TOUCH_ALL_DRIVERS || FREEINK_DEVICE_PICCO))
