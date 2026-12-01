@@ -253,5 +253,17 @@ inline bool powerOff(uint32_t maxMs = 5000) {
   }
   return false;
 }
+
+// Fallback when INT will not idle high (a key still down, or the
+// accelerometer's INT1 asserting), so a deep sleep cannot be armed: wait out
+// the press that requested sleep, then wait for a fresh power-key press and
+// reboot, so the user is never stranded in front of a dark screen.
+[[noreturn]] inline void waitForPowerKeyThenRestart() {
+  while (powerKeyPressed()) delay(50);  // the press that slept
+  for (;;) {
+    if (powerKeyPressed()) esp_restart();
+    delay(100);
+  }
+}
 }  // namespace metalio_plus
 }  // namespace freeink
