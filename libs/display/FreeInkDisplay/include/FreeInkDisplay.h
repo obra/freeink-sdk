@@ -164,6 +164,44 @@ class FreeInkDisplay {
   void cleanupGrayscaleWithPreviousBuffer();
 #endif
 
+  // Absolute 16-level image: `levels` is 4 bpp, 0 = white .. 15 = darkest, two
+  // pixels per byte (high nibble = left pixel), panel-native rows
+  // (getDisplayWidth() / 2 bytes each). The framebuffer is not used. `fast`
+  // asks for less than a full redraw; what that is depends on the panel.
+  // Under setInverted(true) every level is shown complemented, so `levels`
+  // must be writable: it is inverted in place for the call and restored.
+  // False when the panel does not take 16-level images. Implemented by the
+  // EPDiy driver and checked on the Metalio E-Ink4-Plus only.
+  // FREEINK_HAS_GRAY16 lets a consumer test for these two calls.
+#define FREEINK_HAS_GRAY16 1
+  bool supportsGray16Image() const;
+  bool displayGray16Image(const uint8_t* levels, bool turnOffScreen = true, bool fast = false);
+  // Deferred variant: like displayBufferAsync(), the refresh is fired and
+  // waited out by the next waitRefreshComplete()/display call. Drivers that
+  // consume the image before returning need no framebuffer-intact window, so
+  // the caller may rebuild the image buffer immediately.
+  bool displayGray16ImageAsync(const uint8_t* levels, bool turnOffScreen = true, bool fast = false);
+  // True when displayGray16ImageWindowAsync() can refresh one window of the
+  // last 16-level image instead of the whole panel.
+  bool supportsGray16ImageWindow() const;
+  // Deferred DU refresh of one window of the 16-level image: `levels` is the
+  // full-panel image, and the window's rows must be current across their full
+  // width: the refresh scans only the window's rows, and within those rows it
+  // drives every pixel the image changed (x/w bound the checked area, not the
+  // driven one). True when the window is on the glass or headed there —
+  // including when it was already shown, so callers do not re-run their
+  // full-frame path. False when unsupported or the panel wants a full pass
+  // (night mode's inversion, a pending polarity flip); callers then take
+  // their full-frame path.
+  bool displayGray16ImageWindowAsync(const uint8_t* levels, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                                      bool fast = false);
+  // Calibration hooks: three numbers per level (0 = white .. 15 = darkest),
+  // 16 rows, whose meaning is the panel driver's. setGray16Levels(nullptr)
+  // returns to the built-in levels; getGray16Levels() reads the ones in use,
+  // or the driver's starting point. False when the driver has no such tuning.
+  bool setGray16Levels(const uint8_t (*paths)[3]);
+  bool getGray16Levels(uint8_t (*paths)[3]) const;
+
   void displayBuffer(RefreshMode mode = FAST_REFRESH, bool turnOffScreen = false);
 
   // Non-blocking refresh: pushes the frame, starts the panel waveform, and
