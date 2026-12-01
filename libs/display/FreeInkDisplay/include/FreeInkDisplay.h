@@ -92,6 +92,9 @@ class FreeInkDisplay {
   // Selected controller/backend identity; nullptr until a driver is selected by begin().
   // Read-only: never probes hardware or substitutes the board profile default.
   const char* getControllerName() const;
+  // Panel part number when the board's probe identified one; nullptr otherwise.
+  // Read-only like getControllerName().
+  const char* getPanelName() const;
 
   // Runtime dimensions
   uint16_t getDisplayWidth() const { return displayWidth; }
@@ -201,6 +204,10 @@ class FreeInkDisplay {
   // or the driver's starting point. False when the driver has no such tuning.
   bool setGray16Levels(const uint8_t (*paths)[3]);
   bool getGray16Levels(uint8_t (*paths)[3]) const;
+  // Paint a B/W rectangle over the last 16-level image, or restore the image
+  // (restore = true). False when no driver support or the rectangle is off
+  // the panel; the caller then falls back to a full-frame path.
+  bool displayRetainedGrayscaleOverlay(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool restore = false);
 
   void displayBuffer(RefreshMode mode = FAST_REFRESH, bool turnOffScreen = false);
 

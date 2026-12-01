@@ -558,6 +558,11 @@ uint64_t SDCardManager::sdUsedBytes() {
   return cachedUsedBytes;
 }
 
+bool SDCardManager::sdUsedBytes(uint64_t& usedBytes) {
+  usedBytes = sdUsedBytes();
+  return initialized;
+}
+
 bool SDCardManager::removeDir(const char* path) {
   auto dir = vol().open(path);
   if (!dir) {
