@@ -16,7 +16,7 @@ namespace freeink {
 namespace metalio_plus {
 constexpr int SDA_PIN = 0;
 constexpr int SCL_PIN = 1;
-constexpr int EXPANDER_INT_GPIO = 2;
+constexpr gpio_num_t EXPANDER_INT_GPIO = GPIO_NUM_2;
 constexpr uint8_t EXPANDER_ADDR = 0x20;
 constexpr uint8_t TPS_ADDR = 0x68;
 
