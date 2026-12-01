@@ -404,6 +404,7 @@ class InputManager {
   // this board, which swallowed fast taps while they ran on the loop.
   std::atomic<uint16_t> _polledPlusInputs{0xFFFF};
   std::atomic<bool> _plusKeyPollerRunning{false};
+  std::atomic<bool> _plusKeyPollStop{false};
   static constexpr uint32_t PLUS_KEY_POLL_MS = 50;
   static void plusKeyPollTask(void* self);
   void pollPlusExpanderKeys();

@@ -142,6 +142,7 @@ void InputManager::begin() {
     // The poller keeps update() off the expander bus (see _polledPlusInputs).
     // When task creation fails, the direct read in getDigitalState() remains.
     TaskHandle_t plusKeyPoller = nullptr;
+    _plusKeyPollStop = false;
     if (xTaskCreate(plusKeyPollTask, "fi_plus_keys", 2048, this, 2, &plusKeyPoller) == pdPASS) {
       _plusKeyPollerRunning = true;
     }
@@ -297,6 +298,15 @@ bool piccoWaitInt(int8_t irq, unsigned long timeoutMs);
 
 bool InputManager::prepareForDeepSleep() {
   endBufferedTouch();
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // Stop the expander poller and let its in-flight read finish: a poll of the
+  // input port clears INT on the expander, and a read landing between wake
+  // arming and deep sleep would leave nothing to pull the line low.
+  if (_plusKeyPollerRunning.load()) {
+    _plusKeyPollStop = true;
+    for (unsigned i = 0; i < 100 && _plusKeyPollerRunning.load(); ++i) delay(5);
+  }
+#endif
 #if FREEINK_DEVICE_EEGO_A4
   if (const auto& t = BoardConfig::ACTIVE.touch; t.controller == BoardConfig::TouchController::Gslx680) {
     const uint8_t halt = 0x88;
@@ -510,10 +520,12 @@ void InputManager::asyncTaskTrampoline(void* self) { static_cast<InputManager*>(
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
 void InputManager::plusKeyPollTask(void* arg) {
   auto* self = static_cast<InputManager*>(arg);
-  for (;;) {
+  while (!self->_plusKeyPollStop.load()) {
     self->pollPlusExpanderKeys();
     vTaskDelay(pdMS_TO_TICKS(PLUS_KEY_POLL_MS));
   }
+  self->_plusKeyPollerRunning.store(false);
+  vTaskDelete(nullptr);
 }
 
 // Samples the expander inputs on the poller task. metalio_plus::readInputs()

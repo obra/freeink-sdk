@@ -286,6 +286,10 @@ bool drawFront(Draw how, const bool grayApprox = false, const EpdRect* window = 
   // An unknown panel needs the clear-and-from-white sequence whatever the
   // planner picked: the built-in table drives every pixel to a known state,
   // and the Clean bookkeeping then records the converged glass exactly.
+  // Window entries refuse unknown panels up front and every display entry
+  // waits out the previous pass before staging, so a window pass can never
+  // run against this branch; a future entry that stages without waiting
+  // must keep that invariant or re-check g_panelKnown itself.
   if (!g_panelKnown) how = Draw::Clean;
   // The trimmed table reinforces same-color endpoints; cleanup keeps the full erase/redraw table.
   const EpdWaveform* fast = my_waveform_fast();

@@ -4,7 +4,9 @@ Build flag: `-DFREEINK_DEVICE_METALIO_EINK4_PLUS=1`. Profile: `METALIO_EINK4_PLU
 in `BoardConfig.h`. Pin roles and power sequences come from the vendor firmware
 ([CloudZao/Metalio-E-INK4-Plus](https://github.com/CloudZao/Metalio-E-INK4-Plus),
 board directory `main/boards/metalio-e-ink4-plus`, hardware rev 1.3/1.4). None of
-the SDK support has been validated on hardware yet.
+the original board support was validated on hardware when this line was
+written; the ported interactive stack (refresh policy, buffered touch,
+keyboard timing) has since been measured on a physical unit with CrossPoint.
 
 ## Toolchain
 
@@ -57,7 +59,9 @@ frame never drives pixels that stay white, which left a ghost of the sleep
 image. A Fast frame that changes nothing is skipped without powering the panel.
 The TPS65185 rails are dropped after every frame; with
 `FREEINK_METALIO_EINK4_PLUS_DU_BURST=1` a successful DU pass holds them for a
-1.5 s interactive burst window instead (opt-in, pending on-glass validation).
+1.5 s interactive burst window instead (opt-in per build; measured 261 ms cold
+DU pass, 174-188 ms inside a burst, and typing on it validated on glass with no
+ghosting reported by the device owner).
 
 `displayStart()`/`displayFinish()` hand the waveform pass to a pinned 4 KB
 worker task so the caller keeps polling input while the panel scans; when the
@@ -79,6 +83,10 @@ refresh scans only the window's rows. With a calibration table installed,
 grey-heavy diffs drive the exact Tuned table on the window's rows, while diffs
 that are mostly black/white (a few anti-aliasing grey bytes aside) keep the
 short DU table; they suit small interactive edits rather than large regions.
+On this panel the underlying row-windowed scan under-drives its window (changed
+pixels rest short of their target), so window refreshes here are unverified:
+keyboard key-clears were switched to whole-panel passes, and the window path
+stays dormant until that scan is calibrated.
 
 ### Calibrating the 16 levels
 
@@ -125,6 +133,33 @@ the TCA9555 every 50 ms, so `update()` never reads I2C on the UI loop — single
 expander reads episodically stall tens of milliseconds on this board, which
 swallowed fast taps when they ran on the loop. When the poller task cannot
 start, `update()` falls back to direct reads.
+
+### Touch capture during UI stalls
+
+After `begin()`, Metalio consumers can call `beginBufferedTouch()` and keep
+calling `update()` and the existing gesture queries on their main thread: an
+SDK task samples the touch controller every 10 ms through the shared I2C lock
+into a queue, and only the main thread decodes gestures. Taps that begin and
+end while the main thread is inside a frame compose or a panel refresh are
+captured instead of missed. Capture timestamps, rather than replay time,
+determine tap/hold/swipe duration; downstream gesture timers (such as HOME
+double-tap classification) must use `touchFrameTime()` rather than `millis()`.
+This mode is mutually exclusive with `beginAsync()`, whose task owns the whole
+input state and exposes gesture queues.
+
+The bounded queue holds 256 reports in PSRAM (5,120 bytes), covering at least
+2.56 seconds at the nominal sample rate; the queue control structure and the
+4,096-byte task stack stay in internal RAM. Failure returns `false` and leaves
+the polling path available; unavailable PSRAM does not consume internal RAM as
+a fallback. Overflow cancels pending input and waits for release rather than
+delivering a partial gesture.
+
+Call `discardBufferedTouch()` when changing screen ownership: queued input and
+in-flight old reports are discarded, and a held contact must release before it
+can act on the new screen. `prepareForDeepSleep()` and destruction also stop
+the sampler, letting its last I2C transfer finish before cleanup. On the Plus
+the sampler reads the FT6336U's CST816S-shaped point frame directly; the
+board's own FT6336U poll path stays the fallback when the sampler cannot start.
 
 ## Not yet supported
 
