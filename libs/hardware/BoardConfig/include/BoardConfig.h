@@ -859,6 +859,9 @@ struct HapticConfig {
   int8_t gpio = PIN_UNASSIGNED;
   bool activeHigh = true;
   uint32_t pwmFrequency = 20000;
+  // gpio and pwmFrequency are unused. Only the Metalio E-Ink4-Plus (TCA9555
+  // P0.3) implements it; other boards must leave it false.
+  bool viaExpander = false;
 };
 
 struct BoardProfile {
@@ -1846,6 +1849,7 @@ constexpr BoardProfile METALIO_EINK4_PLUS_BASE = {
 constexpr BoardProfile METALIO_EINK4_PLUS = [] {
   BoardProfile p = METALIO_EINK4_PLUS_BASE;
   p.layoutScale = 1.6f;
+  p.haptic.viaExpander = true;  // the motor is on/off behind the TCA9555
   return p;
 }();
 
