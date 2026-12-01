@@ -283,6 +283,10 @@ bool drawFront(Draw how, const bool grayApprox = false, const EpdRect* window = 
   const float ambient = epd_ambient_temperature();
   const int temperature =
       (ambient > 0.0f && ambient < 50.0f) ? static_cast<int>(ambient) : FREEINK_EPDIY_CONFIG().temperatureC;
+  // An unknown panel needs the clear-and-from-white sequence whatever the
+  // planner picked: the built-in table drives every pixel to a known state,
+  // and the Clean bookkeeping then records the converged glass exactly.
+  if (!g_panelKnown) how = Draw::Clean;
   // The trimmed table reinforces same-color endpoints; cleanup keeps the full erase/redraw table.
   const EpdWaveform* fast = my_waveform_fast();
   // The stock DU mode sweeps 20 phases (~420 ms measured); the short DU table
@@ -296,12 +300,6 @@ bool drawFront(Draw how, const bool grayApprox = false, const EpdRect* window = 
 #endif
   epd_hl_waveform(&g_hl, waveform);
   const auto run = [&]() -> enum EpdDrawError {
-    if (!g_panelKnown) {
-      // A differential update only drives pixels EPDiy's previous frame says
-      // changed, so the first draw clears the glass and draws from white.
-      const enum EpdDrawError cleared = epd_clear_checked();
-      return cleared == EPD_DRAW_SUCCESS ? epd_hl_update_screen_from_white(&g_hl, MODE_GC16, temperature) : cleared;
-    }
     switch (how) {
       case Draw::Tuned:
         return window != nullptr ? epd_hl_update_window(&g_hl, MODE_GC16, temperature, *window)

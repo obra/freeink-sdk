@@ -42,6 +42,77 @@ Fast uses DU. Grayscale uses the overlay masks onto the displayed B/W page (dark
 and light gray) with GL16, or GC16 after a Full or Half base. The panel rails are
 powered only for each waveform.
 
+Refresh policy in detail:
+
+| Request | Waveform |
+|---|---|
+| Full | Black/white clear cycles, then GC16 on every pixel from white (the vendor's deep clean) |
+| Half | GC16 on every pixel, unchanged ones included, which cleans the residue DU leaves |
+| Fast | DU on the changed pixels; a change over a quarter of the screen runs the trimmed GC16 table instead, because DU leaves a ghost |
+
+The first pass after `begin()` (and after any pass that failed, or after
+`deepSleep()`, which forgets the optical baseline) clears the glass and draws
+every pixel from white whatever the consumer requested: a differential first
+frame never drives pixels that stay white, which left a ghost of the sleep
+image. A Fast frame that changes nothing is skipped without powering the panel.
+The TPS65185 rails are dropped after every frame; with
+`FREEINK_METALIO_EINK4_PLUS_DU_BURST=1` a successful DU pass holds them for a
+1.5 s interactive burst window instead (opt-in, pending on-glass validation).
+
+`displayStart()`/`displayFinish()` hand the waveform pass to a pinned 4 KB
+worker task so the caller keeps polling input while the panel scans; when the
+worker cannot start, the pass runs inline on the caller as before.
+
+### 16-level images
+
+`supportsGray16Image()` is true. `displayGray16Image()` takes a 4-bpp image
+(0 = white .. 15 = darkest in even steps, left pixel in the high nibble) and
+maps each level to a waveform level through a table interpolated from a
+flatbed scan of a 16-level ramp drawn with GC16 (`kInkLevel` in
+`EpdiyDriver.cpp`; the panel's greys are not linear — the scan put level 3 at
+about 22% of the way from black to the paper, level 5 at 40%, level 7 at 62%
+and level 10 at 86%). A fast turn to the image already on the glass draws
+nothing.
+
+`displayGray16ImageWindowAsync()` refreshes one window of the last image: the
+refresh scans only the window's rows. With a calibration table installed,
+grey-heavy diffs drive the exact Tuned table on the window's rows, while diffs
+that are mostly black/white (a few anti-aliasing grey bytes aside) keep the
+short DU table; they suit small interactive edits rather than large regions.
+
+### Calibrating the 16 levels
+
+`setGray16Levels()` replaces the table 16-level images are drawn with by one
+built from three numbers per level (level 0 = white .. 15 = darkest):
+
+| Number | Meaning |
+|---|---|
+| first | frames pushed toward black, starting from white |
+| second | frames pushed back toward white after those |
+| third | frames pushed toward white to clear a pixel at this level |
+
+Level 0 (white) holds the top-up for unchanged pixels instead: its first number
+is the black frames a pixel that stays black gets on every update, its second
+the white frames one that stays white gets, and its third the timing: 0 draws
+new ink only after old ink has cleared, nonzero draws a pixel that was white
+while the others clear, the two ending together. With the table in use a
+changed pixel is cleared to white and then driven to its level, and unchanged
+greys are not driven. A clean (not fast) image is drawn from a cleared white
+screen; so is the first image after an every-pixel frame of the built-in table
+(the first frame after `begin()`, a Half or Full B/W frame): that ink is driven
+deeper than the table's clearing reaches and would otherwise stay as a ghost.
+A table longer than 64 frames is refused. `getGray16Levels()` returns the
+numbers in use; `setGray16Levels(nullptr)` returns to the built-in table.
+
+Two things the S31 needs from consumers:
+
+- **CPU at 320 MHz while drawing.** Arduino boots the S31 at 240 MHz, where the
+  two EPDiy line producers cannot keep the LCD stream fed. Consumers raise the
+  clock before drawing (CrossPoint does it in its power manager).
+- **A bootloader built by the same ESP-IDF as the application.** With a
+  mismatched bootloader core 0 runs about 170 times slower and the panel stream
+  fails.
+
 ## Input
 
 The FT6336U reports the portrait 684x1216 frame. The profile maps it to the
