@@ -17,7 +17,7 @@
 extern "C" {
 #include "output_lcd/lcd_driver.h"  // EPDiy C header without C++ guards
 }
-#include "waveform/my_waveform.h"
+#include "waveforms/my_waveform.h"  // the epdiy repo's module supersedes the vendored copy
 
 namespace freeink {
 namespace {
